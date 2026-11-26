@@ -68,7 +68,14 @@ main[data-state="done"] { --glow: var(--g-done); }
 #mode[aria-pressed="true"] { border-color: var(--lose); color: var(--lose); }
 #skin::before { content: ""; display: inline-block; width: .6em; height: .6em; margin-right: 6px; border-radius: 50%; background: var(--g-ready); }
 
-#dial { display: block; width: min(100%, 64vh); width: min(100%, 64dvh); max-width: 100%; aspect-ratio: 1; }
+.dialbox { position: relative; width: min(100%, 64vh); width: min(100%, 64dvh); max-width: 100%; aspect-ratio: 1; container-type: inline-size; }
+#dial, .wandlayer, .wandlayer svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.wandlayer { pointer-events: none; will-change: transform; }
+.led {
+  position: absolute; top: 5.5%; right: 4.5%; width: 12.5%; height: 6%; box-sizing: border-box; padding-right: .8%;
+  display: grid; place-items: center end; border-radius: 1.5cqw; pointer-events: none;
+  background: var(--led-bg); color: var(--led); font: 400 14px var(--digits); font-size: 5cqw; font-variant-numeric: tabular-nums;
+}
 .panel { fill: var(--panel); }
 .tint { fill: var(--glow); opacity: .14; transition: fill .3s; }
 .screw, .stud, .hub { fill: url(#steel); stroke: var(--steel-lo); stroke-width: .5; }
@@ -82,21 +89,17 @@ main[data-state="check"] .gate { animation: pulse .35s ease-in-out infinite alte
 #nums .num:not(.aim) { opacity: .55; }
 .num.aim .disc { fill: var(--c); stroke: #fff; stroke-width: 2; }
 .num.aim text { fill: #fff; }
-.num.aim .halo { animation: beacon 1.4s ease-in-out infinite; }
+.num.aim .halo { opacity: .35; }
 .num:focus-visible .disc { stroke: var(--room); stroke-width: 3; }
 .tail { fill: var(--tail); }
 .shaft { fill: url(#shaftGrad); }
-#wand { pointer-events: none; }
 #star { transform-box: fill-box; transform-origin: center; }
 #star.in { animation: sink .45s ease-in forwards; }
 #star.bump { animation: bump .4s ease-out; }
 .rim { fill: var(--rim); stroke: var(--rim-line); stroke-width: .9; stroke-linejoin: round; }
 .border { fill: var(--star-border); }
 .tip { fill: var(--gold); stroke: var(--gold-deep); stroke-width: .8; stroke-linejoin: round; }
-.led-box { fill: var(--led-bg); }
-.led { fill: var(--led); font: 400 10px var(--digits); text-anchor: end; dominant-baseline: central; }
 @keyframes pulse { to { stroke-opacity: .3; } }
-@keyframes beacon { 0%, 100% { opacity: .15; } 50% { opacity: .45; } }
 @keyframes sink { to { transform: scale(.8); opacity: .75; } }
 @keyframes bump { 30% { transform: scale(1.1); } 60% { transform: scale(.97); } }
 
@@ -133,13 +136,12 @@ main[data-state="check"] .gate { animation: pulse .35s ease-in-out infinite alte
 @media (orientation: landscape) and (max-height: 540px) {
   main { max-width: 900px; grid-template-columns: 1fr minmax(220px, 320px); grid-template-rows: auto 1fr; column-gap: 24px; }
   .bar { grid-column: 2; grid-row: 1; }
-  #dial { grid-column: 1; grid-row: 1 / 3; width: min(100%, 90vh); width: min(100%, 90dvh); }
+  .dialbox { grid-column: 1; grid-row: 1 / 3; width: min(100%, 90vh); width: min(100%, 90dvh); }
   .card { gap: 6px; padding-block: 14px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .gate, .tint { transition: none; }
-  main[data-state="check"] .gate, .num.aim .halo, #star.in, #star.bump, .card { animation: none; }
-  .num.aim .halo { opacity: .3; }
+  main[data-state="check"] .gate, #star.in, #star.bump, .card { animation: none; }
 }
 </style>
 
@@ -152,6 +154,7 @@ main[data-state="check"] .gate { animation: pulse .35s ease-in-out infinite alte
     </div>
   </div>
 
+  <div class="dialbox">
   <svg id="dial" viewBox="-100 -100 200 200" role="group" aria-label="Dial. Tap a number to aim for it. Hold anywhere to spin, let go to stop.">
     <defs>
       <radialGradient id="steel" cx="35%" cy="30%" r="75%">
@@ -172,21 +175,19 @@ main[data-state="check"] .gate { animation: pulse .35s ease-in-out infinite alte
     <path class="aimgate" id="aimgate" filter="url(#glow)"></path>
     <g id="studs"></g>
     <g id="nums"></g>
-    <g transform="translate(90 -86)">
-      <rect class="led-box" x="-24" y="-3" width="25" height="12" rx="1.5"></rect>
-      <text class="led" id="timer" x="-1.5" y="3">0.00</text>
-    </g>
-    <g id="wand">
-      <path class="tail" id="tail"></path>
-      <path class="shaft" id="shaft"></path>
-      <g id="star">
-        <polygon class="rim" id="rim"></polygon>
-        <polygon class="border" id="border"></polygon>
-        <polygon class="tip" id="tip"></polygon>
-      </g>
+  </svg>
+  <div class="wandlayer" id="wandlayer"><svg viewBox="-100 -100 200 200" aria-hidden="true">
+    <path class="tail" id="tail"></path>
+    <path class="shaft" id="shaft"></path>
+    <g id="star">
+      <polygon class="rim" id="rim"></polygon>
+      <polygon class="border" id="border"></polygon>
+      <polygon class="tip" id="tip"></polygon>
     </g>
     <circle class="hub" r="6.5"></circle>
-  </svg>
+  </svg></div>
+  <div class="led" id="timer">0.00</div>
+  </div>
 
   <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="verdict" hidden>
     <div class="card">
@@ -222,12 +223,11 @@ const STAR_OUT = 62 * K, STAR_IN = 46 * K;  // star incl. its white plastic rim;
 const TOOTH_R = 205 * K, TOOTH_A = 22.7;    // inner tips of the acrylic teeth between cut-outs
 const NUM_R = R, NUM_SIZE = 51 * K, STUD_R = 277 * K; // number circles centred where the star stops, level with the waist (user's zoomed photo)
 
-const CARD_MS = 650;       // let the star push (or bounce) before the result card appears
-const PUSH_MS = 250;       // delay before the star pushes into the gate
-const RETURN_SPEED = matchMedia('(prefers-reduced-motion: reduce)').matches ? Infinity : 720; // machine returns at ~31°/s
+const CARD_MS = 450;       // let the star push (or bounce) before the result card appears
+const PUSH_MS = 150;       // delay before the star pushes into the gate
 
 const $ = id => document.getElementById(id);
-const app = $('app'), wand = $('wand'), star = $('star'), timer = $('timer'), sheet = $('sheet'), retryBtn = $('retry');
+const app = $('app'), wandLayer = $('wandlayer'), star = $('star'), timer = $('timer'), sheet = $('sheet'), retryBtn = $('retry');
 const statsEl = $('stats'), numsEl = $('nums'), modeBtn = $('mode'), skinBtn = $('skin');
 const centerOf = k => FIRST + STEP * (k - 1);
 const rad = d => d * Math.PI / 180;
@@ -309,32 +309,19 @@ for (let k = 1; k <= 7; k++) {
   numsEl.append(g);
 }
 
-// Game state: ready -> spinning -> result (card up, wand stays where it stopped) -> returning -> ready
-let state = 'ready', t0 = 0, stopDeg = 0, backAt = 0, raf = 0, pushTimer = 0, cardTimer = 0;
+// Game state: ready -> spinning -> result (card up, wand stays where it stopped) -> ready on Retry
+let state = 'ready', t0 = 0, raf = 0, pushTimer = 0, cardTimer = 0;
 let target = 5, tries = 0, hits = 0, errSum = 0;
 const setLights = s => { app.dataset.state = s; };
-
-function angleAt(now) {
-  if (state === 'spinning') return Math.min(SPEED * (now - t0) / 1000, MAX);
-  if (state === 'result') return stopDeg;
-  if (state === 'returning') return Math.max(0, stopDeg - RETURN_SPEED * (now - backAt) / 1000);
-  return 0;
-}
+const turn = d => { wandLayer.style.transform = `rotate(${d.toFixed(2)}deg)`; }; // its own layer: the phone turns it without redrawing the dial
 
 function loop() {
   cancelAnimationFrame(raf);
   const tick = now => {
-    if (state === 'spinning' && SPEED * (now - t0) / 1000 >= MAX) release(t0 + MAX / SPEED * 1000, true);
-    if (state === 'spinning') timer.textContent = ((now - t0) / 1000).toFixed(2);
-    const d = angleAt(now);
-    wand.setAttribute('transform', `rotate(${d.toFixed(2)})`);
-    if (state === 'ready' || state === 'result') return; // a tap cancelled the spin, or the wand waits for Retry
-    if (state === 'returning' && d === 0) {
-      state = 'ready';
-      setLights('ready');
-      timer.textContent = '0.00';
-      return;
-    }
+    if (state !== 'spinning') return; // released, or a tap cancelled the spin
+    if (SPEED * (now - t0) / 1000 >= MAX) return release(t0 + MAX / SPEED * 1000, true);
+    turn(Math.max(0, SPEED * (now - t0) / 1000));
+    timer.textContent = (Math.max(0, now - t0) / 1000).toFixed(2);
     raf = requestAnimationFrame(tick);
   };
   raf = requestAnimationFrame(tick);
@@ -348,31 +335,34 @@ function press(t) {
   return true;
 }
 
-function cancel() {
-  if (state !== 'spinning') return;
+function home() {
   state = 'ready';
   setLights('ready');
   timer.textContent = '0.00';
-  wand.setAttribute('transform', 'rotate(0)');
+  turn(0);
+}
+
+function cancel() {
+  if (state === 'spinning') home();
 }
 
 function release(t, ranOut = false) {
   if (state !== 'spinning') return;
-  stopDeg = Math.min(SPEED * (t - t0) / 1000 + COAST, MAX);
+  const stopDeg = Math.min(SPEED * (t - t0) / 1000 + COAST, MAX);
   state = 'result';
-  wand.setAttribute('transform', `rotate(${stopDeg.toFixed(2)})`);
+  turn(stopDeg);
   timer.textContent = ((t - t0) / 1000).toFixed(2);
   setLights('check');
   score(stopDeg, ranOut || stopDeg >= MAX);
 }
 
+// Snaps straight home so the next hold works the moment the card closes.
 function retry() {
   if (state !== 'result') return;
   clearTimeout(cardTimer); clearTimeout(pushTimer);
   sheet.hidden = true;
   star.classList.remove('in', 'bump');
-  state = 'returning'; backAt = performance.now();
-  loop();
+  home();
 }
 
 function score(d, ranOut) {
