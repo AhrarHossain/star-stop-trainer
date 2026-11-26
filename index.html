@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Star Stop">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Star Stop Trainer</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0b0d26">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&family=Rubik:wght@400;500&family=Share+Tech+Mono&display=swap">
+<style>
+/* Layout: the whole screen is the button. One thin bar (stats, mode, colours), the dial as big as fits, one result line.
+   Colour: one light owns the dial at a time, tinting the white acrylic like the machine's LEDs; the aimed number wears its own colour. */
+:root {
+  --room: #0b0d26; --fg: #eef0ff; --muted: #959cd3;
+  --panel: #f5f7fc; --open: #ffffff; --steel-hi: #f7f8fc; --steel-lo: #8a91aa;
+  --gold: #ffc531; --gold-deep: #d47c0c; --shaft-lo: #b8173a; --tail: #232e7a; --rim: #ffffff; --rim-line: #8f98b8; --star-border: #2a1606;
+  --led: #ff3b3b; --led-bg: #170a0f;
+  --win: #36e08a; --lose: #ff5d73;
+  --g-ready: #2fb4ff; --g-spin: #a68bff; --g-check: #ff4fd0; --g-done: #22d97a;
+  --n1: #d1263a; --n2: #ea720c; --n3: #8fb10c; --n4: #1e9e42; --n5: #1a84dc; --n6: #25308c; --n7: #792c9c;
+  --display: "Bungee", "Arial Black", system-ui, sans-serif;
+  --body: "Rubik", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --digits: "Share Tech Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --glow: var(--g-ready);
+  color-scheme: dark;
+}
+/* Colour themes for the machine (data-skin, not data-theme: the viewer owns data-theme). */
+:root[data-skin="night"] { --room: #07060f; --panel: #1a1832; --open: #100e24; --muted: #a39ad8; --rim-line: #6f6a9a;
+  --g-ready: #00e5ff; --g-spin: #f2f0ff; --g-check: #ff2bd6; --g-done: #39ff88; }
+:root[data-skin="mint"] { --room: #071c17; --panel: #e8f6ef; --open: #f8fffb; --muted: #8fc7b4;
+  --g-ready: #14c2b0; --g-spin: #7fe3c2; --g-check: #b9e82a; --g-done: #1fd06e; }
+:root[data-skin="candy"] { --room: #1f0e2b; --panel: #fff1f7; --open: #fffafd; --muted: #d3a2cf;
+  --g-ready: #ff6fc2; --g-spin: #ffad5c; --g-check: #a866ff; --g-done: #36dc8c; }
+html, body { height: 100%; }
+body {
+  margin: 0; background: var(--room); color: var(--fg); font-family: var(--body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+}
+main {
+  box-sizing: border-box; height: 100%; max-width: 520px; margin: 0 auto;
+  padding-top: max(8px, env(safe-area-inset-top, 0px)); padding-bottom: max(16px, env(safe-area-inset-bottom, 0px)); /* clears the notch when added to the home screen */
+  display: grid; grid-template-rows: auto 1fr auto; justify-items: center; align-items: center; gap: 6px;
+  touch-action: none; cursor: pointer;
+}
+main[data-state="spin"] { --glow: var(--g-spin); }
+main[data-state="check"] { --glow: var(--g-check); }
+main[data-state="done"] { --glow: var(--g-done); }
+
+.bar { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.bar .btns { display: flex; gap: 6px; }
+#stats { font: 400 .85rem var(--digits); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pill {
+  font: 400 .8rem var(--digits); color: var(--fg); background: transparent; cursor: pointer;
+  border: 1px solid var(--muted); border-radius: 999px; padding: 0 12px; min-height: 38px; touch-action: manipulation; white-space: nowrap;
+}
+.pill:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+#mode[aria-pressed="true"] { border-color: var(--lose); color: var(--lose); }
+#skin::before { content: ""; display: inline-block; width: .6em; height: .6em; margin-right: 6px; border-radius: 50%; background: var(--g-ready); }
+
+#dial { display: block; width: min(100%, 64vh); width: min(100%, 64dvh); max-width: 100%; aspect-ratio: 1; }
+.panel { fill: var(--panel); }
+.tint { fill: var(--glow); opacity: .14; transition: fill .3s; }
+.screw, .stud, .hub { fill: url(#steel); stroke: var(--steel-lo); stroke-width: .5; }
+.gate { fill: var(--open); stroke: var(--glow); stroke-width: 2; stroke-linejoin: round; transition: stroke .3s; }
+main[data-state="check"] .gate { animation: pulse .35s ease-in-out infinite alternate; }
+.aimgate { fill: none; stroke: var(--aim); stroke-width: 2.8; stroke-linejoin: round; }
+.num { outline: none; }
+.num .halo { fill: var(--c); opacity: 0; }
+.num .disc { fill: #fff; stroke: var(--c); stroke-width: 1.6; }
+.num text { fill: var(--c); font: 400 12px var(--display); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+#nums .num:not(.aim) { opacity: .55; }
+.num.aim .disc { fill: var(--c); stroke: #fff; stroke-width: 2; }
+.num.aim text { fill: #fff; }
+.num.aim .halo { animation: beacon 1.4s ease-in-out infinite; }
+.num:focus-visible .disc { stroke: var(--room); stroke-width: 3; }
+.tail { fill: var(--tail); }
+.shaft { fill: url(#shaftGrad); }
+#wand { pointer-events: none; }
+#star { transform-box: fill-box; transform-origin: center; }
+#star.in { animation: sink .45s ease-in forwards; }
+#star.bump { animation: bump .4s ease-out; }
+.rim { fill: var(--rim); stroke: var(--rim-line); stroke-width: .9; stroke-linejoin: round; }
+.border { fill: var(--star-border); }
+.tip { fill: var(--gold); stroke: var(--gold-deep); stroke-width: .8; stroke-linejoin: round; }
+.led-box { fill: var(--led-bg); }
+.led { fill: var(--led); font: 400 10px var(--digits); text-anchor: end; dominant-baseline: central; }
+@keyframes pulse { to { stroke-opacity: .3; } }
+@keyframes beacon { 0%, 100% { opacity: .15; } 50% { opacity: .45; } }
+@keyframes sink { to { transform: scale(.8); opacity: .75; } }
+@keyframes bump { 30% { transform: scale(1.1); } 60% { transform: scale(.97); } }
+
+.result { display: grid; justify-items: center; gap: 6px; width: 100%; min-height: 5.6em; align-content: start; }
+#verdict { font: 400 2.1rem/1 var(--display); letter-spacing: .06em; color: var(--glow); transition: color .3s; }
+#verdict .k { color: var(--aim); }
+#verdict.win { color: var(--win); text-shadow: 0 0 16px rgba(54, 224, 138, .5); }
+#verdict.lose { color: var(--lose); text-shadow: 0 0 16px rgba(255, 93, 115, .45); }
+#detail { margin: 0; max-width: 32ch; text-align: center; font-size: .92rem; line-height: 1.35; color: var(--muted); text-wrap: balance; }
+#detail b { font: 400 1.05em var(--digits); color: var(--fg); }
+
+/* Short landscape phones: dial left, result right. */
+@media (orientation: landscape) and (max-height: 540px) {
+  main { max-width: 900px; grid-template-columns: 1fr minmax(220px, 320px); grid-template-rows: auto 1fr; column-gap: 24px; }
+  .bar { grid-column: 2; grid-row: 1; }
+  #dial { grid-column: 1; grid-row: 1 / 3; width: min(100%, 90vh); width: min(100%, 90dvh); }
+  .result { grid-column: 2; grid-row: 2; align-content: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gate, .tint, #verdict { transition: none; }
+  main[data-state="check"] .gate, .num.aim .halo, #star.in, #star.bump { animation: none; }
+  .num.aim .halo { opacity: .3; }
+}
+</style>
+
+<main id="app" data-state="ready">
+  <div class="bar">
+    <span id="stats">0 tries</span>
+    <div class="btns">
+      <button class="pill" id="mode" type="button" aria-pressed="false">Normal</button>
+      <button class="pill" id="skin" type="button">Classic</button>
+    </div>
+  </div>
+
+  <svg id="dial" viewBox="-100 -100 200 200" role="group" aria-label="Dial. Tap a number to aim for it. Hold anywhere to spin, let go to stop.">
+    <defs>
+      <radialGradient id="steel" cx="35%" cy="30%" r="75%">
+        <stop offset="0" stop-color="var(--steel-hi)"></stop><stop offset="1" stop-color="var(--steel-lo)"></stop>
+      </radialGradient>
+      <linearGradient id="shaftGrad" x1="0" y1="1" x2="0" y2="0">
+        <stop offset="0" stop-color="var(--shaft-lo)"></stop><stop offset="1" stop-color="var(--gold-deep)"></stop>
+      </linearGradient>
+      <filter id="glow" x="-10%" y="-10%" width="120%" height="120%">
+        <feGaussianBlur stdDeviation="2.4" result="b"></feGaussianBlur>
+        <feMerge><feMergeNode in="b"></feMergeNode><feMergeNode in="b"></feMergeNode><feMergeNode in="SourceGraphic"></feMergeNode></feMerge>
+      </filter>
+    </defs>
+    <rect class="panel" x="-99" y="-99" width="198" height="198" rx="12"></rect>
+    <rect class="tint" x="-99" y="-99" width="198" height="198" rx="12"></rect>
+    <g id="screws"></g>
+    <path class="gate" id="gate" filter="url(#glow)"></path>
+    <path class="aimgate" id="aimgate" filter="url(#glow)"></path>
+    <g id="studs"></g>
+    <g id="nums"></g>
+    <g transform="translate(90 -86)">
+      <rect class="led-box" x="-24" y="-3" width="25" height="12" rx="1.5"></rect>
+      <text class="led" id="timer" x="-1.5" y="3">0.00</text>
+    </g>
+    <g id="wand">
+      <path class="tail" id="tail"></path>
+      <path class="shaft" id="shaft"></path>
+      <g id="star">
+        <polygon class="rim" id="rim"></polygon>
+        <polygon class="border" id="border"></polygon>
+        <polygon class="tip" id="tip"></polygon>
+      </g>
+    </g>
+    <circle class="hub" r="6.5"></circle>
+  </svg>
+
+  <section class="result" aria-live="polite">
+    <div id="verdict">AIM <span class="k">5</span></div>
+    <p id="detail">Hold anywhere to spin. Let go when the star lines up. Tap a number to change your aim.</p>
+  </section>
+</main>
+
+<script>
+// Timing: a full 360° turn took 11.55 s in a second machine's video (Tk8SMLKRSdM), and about 31-33°/s in the user's own video.
+const SPEED = 31;          // wand speed while held, degrees per second, clockwise
+const COAST = 0;           // shortcut: degrees the wand slides after release are unknown; set (and animate) once slow-mo footage shows it
+const STEP = 360 / 7;      // 7 evenly spaced cut-outs
+const FIRST = STEP / 2;    // "1" sits half a step clockwise of home (12 o'clock)
+const MAX = 360;           // seen on video: held too long, the wand goes all the way round, stops at 12 o'clock and loses
+const HARD = 0.5;          // hard mode keeps half the real window
+const TAP_MS = 300;        // shorter presses are taps (aim), not tries: the earliest possible win needs ~790 ms of holding
+
+// Geometry traced from the user's close-up frame (IMG_0357.MOV at 25.7 s), in px of the 720-wide frame,
+// after fitting the hub from the 7-fold symmetry of the glowing outline. Scaled so the star centre sits at R.
+const R = 74, K = R / 271.4;              // star centre was 271.4 px from the hub
+// Right half of one cut-out, pointing up (v is outward), all straight edges as on the machine (user's zoomed photo of the 5 cut-out):
+// the opening to the tooth, the sharp waist that pinches the star's side points, then the corner of the straight outer edge.
+// Outer edge sits ~6 px beyond the trace so the star's outer point clears it: the wand radius never changes, so that gap is not part of the skill.
+const HALF = [[99.6, -244], [58.3, -272], [82, -336]];
+const HOLE = [...HALF.map(([u, v]) => [-u * K, v * K]), ...HALF.slice().reverse().map(([u, v]) => [u * K, v * K])];
+const STAR_OUT = 62 * K, STAR_IN = 46 * K;  // star incl. its white plastic rim; one point faces outward
+const TOOTH_R = 205 * K, TOOTH_A = 22.7;    // inner tips of the acrylic teeth between cut-outs
+const NUM_R = R, NUM_SIZE = 51 * K, STUD_R = 277 * K; // number circles centred where the star stops, level with the waist (user's zoomed photo)
+
+const SHOW_MS = 1500;      // machine holds ~7 s on the result; shortened so practice keeps moving
+const PUSH_MS = 250;       // delay before the star pushes into the gate
+const RETURN_SPEED = matchMedia('(prefers-reduced-motion: reduce)').matches ? Infinity : 720; // machine returns at ~31°/s
+
+const $ = id => document.getElementById(id);
+const app = $('app'), wand = $('wand'), star = $('star'), timer = $('timer');
+const verdict = $('verdict'), detail = $('detail'), statsEl = $('stats'), numsEl = $('nums'), modeBtn = $('mode'), skinBtn = $('skin');
+const centerOf = k => FIRST + STEP * (k - 1);
+const rad = d => d * Math.PI / 180;
+const rot = ([x, y], d) => { const c = Math.cos(rad(d)), s = Math.sin(rad(d)); return [x * c - y * s, x * s + y * c]; }; // clockwise on screen
+const NS = 'http://www.w3.org/2000/svg';
+
+function inside([x, y], poly) {
+  let c = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+}
+
+// Does the star, stopped `off` degrees from a cut-out's centre, fit through it? Tested on its whole outline.
+const starPts = Array.from({ length: 10 }, (_, i) => rot([0, -(i % 2 ? STAR_IN : STAR_OUT)], i * 36)).map(([x, y]) => [x, y - R]);
+const samples = starPts.flatMap((p, i) => {
+  const q = starPts[(i + 1) % 10];
+  return Array.from({ length: 64 }, (_, t) => [p[0] + (q[0] - p[0]) * t / 64, p[1] + (q[1] - p[1]) * t / 64]);
+});
+const FIT = [...HOLE, [60 * K, -150 * K], [-60 * K, -150 * K]]; // closed through the open centre
+const fits = off => samples.every(p => inside(rot(p, off), FIT));
+let TOL = 0;
+while (fits(TOL + 0.01) && fits(-(TOL + 0.01))) TOL += 0.01;
+
+let hard = false;
+const tol = () => hard ? TOL * HARD : TOL;
+const tolMs = () => Math.round(tol() / SPEED * 1000);
+
+function classify(d) {
+  const k = Math.min(7, Math.max(1, Math.round((d - FIRST) / STEP) + 1));
+  const off = d - centerOf(k);
+  return { k, off, hit: Math.abs(off) <= tol() };
+}
+
+// Self-check of the geometry and scoring; failures show in the console.
+console.assert(fits(0) && TOL > 0.5 && TOL < 2, 'star clearance in the measured range', TOL);
+console.assert(classify(centerOf(5)).k === 5 && classify(centerOf(5)).hit, 'centre of 5 is a hit');
+console.assert(!classify(centerOf(3) + TOL + 0.05).hit && classify(centerOf(3) - TOL + 1e-9).hit, 'clearance edges');
+console.assert(!classify(0).hit && !classify(359.9).hit && !classify(STEP).hit, 'home and between cut-outs never hit');
+console.assert(Math.abs(centerOf(4) - 180) < 1e-9, '4 sits at 6 o\'clock');
+console.assert((centerOf(1) - TOL) / SPEED * 1000 > TAP_MS * 2, 'a tap can never be a winning hold');
+hard = true; console.assert(!classify(centerOf(2) + TOL * .75).hit && classify(centerOf(2) + TOL * .4).hit, 'hard mode halves the window'); hard = false;
+
+// Dial drawing
+const f = ([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`;
+const polar = (r, a) => rot([0, -r], a);
+let gate = '';
+for (let k = 1; k <= 7; k++) {
+  const c = centerOf(k);
+  gate += (k === 1 ? 'M' : `A${TOOTH_R.toFixed(2)} ${TOOTH_R.toFixed(2)} 0 0 1 `) + f(polar(TOOTH_R, c - TOOTH_A));
+  gate += HOLE.map(p => ' L' + f(rot(p, c))).join('') + ' L' + f(polar(TOOTH_R, c + TOOTH_A)) + ' ';
+}
+$('gate').setAttribute('d', gate + `A${TOOTH_R.toFixed(2)} ${TOOTH_R.toFixed(2)} 0 0 1 ${f(polar(TOOTH_R, centerOf(1) - TOOTH_A))} Z`);
+// Star drawn at its full measured size: white rim, dark border, gold face (as on the machine's star).
+const starAt = s => starPts.map(([x, y]) => [x * s, (y + R) * s - R].map(v => v.toFixed(2)).join(',')).join(' ');
+$('rim').setAttribute('points', starAt(1));
+$('border').setAttribute('points', starAt(.9));
+$('tip').setAttribute('points', starAt(.8));
+$('shaft').setAttribute('d', `M-4.2 0 L-2.6 ${-(R - STAR_IN)} L2.6 ${-(R - STAR_IN)} L4.2 0 Z`);
+$('tail').setAttribute('d', 'M-4.5 0 L-12 38 Q0 47 12 38 L4.5 0 Z');
+for (const [x, y] of [[-91, -91], [91, -91], [-91, 91], [91, 91]]) {
+  const s = document.createElementNS(NS, 'circle');
+  s.setAttribute('class', 'screw'); s.setAttribute('r', '2.6'); s.setAttribute('cx', x); s.setAttribute('cy', y);
+  $('screws').append(s);
+}
+for (let k = 1; k <= 7; k++) {
+  const [sx, sy] = polar(STUD_R, centerOf(k) + STEP / 2), stud = document.createElementNS(NS, 'circle');
+  stud.setAttribute('class', 'stud'); stud.setAttribute('r', '2.4');
+  stud.setAttribute('cx', sx.toFixed(2)); stud.setAttribute('cy', sy.toFixed(2));
+  $('studs').append(stud);
+
+  const [x, y] = polar(NUM_R, centerOf(k)), g = document.createElementNS(NS, 'g');
+  g.setAttribute('class', 'num'); g.dataset.k = k; g.style.setProperty('--c', `var(--n${k})`);
+  g.setAttribute('transform', `translate(${x.toFixed(2)} ${y.toFixed(2)})`);
+  g.setAttribute('tabindex', '0'); g.setAttribute('role', 'button'); g.setAttribute('aria-label', `Aim for ${k}`);
+  g.innerHTML = `<circle class="halo" r="${(NUM_SIZE + 5).toFixed(2)}"></circle><circle class="disc" r="${NUM_SIZE.toFixed(2)}"></circle><text>${k}</text>`;
+  numsEl.append(g);
+}
+
+// Game state
+let state = 'ready', t0 = 0, stopDeg = 0, stopAt = 0, raf = 0, pushTimer = 0;
+let target = 5, tries = 0, hits = 0, errSum = 0;
+const setLights = s => { app.dataset.state = s; };
+
+function angleAt(now) {
+  if (state === 'spinning') return Math.min(SPEED * (now - t0) / 1000, MAX);
+  if (state === 'result') {
+    const back = now - stopAt - SHOW_MS;
+    return back <= 0 ? stopDeg : Math.max(0, stopDeg - RETURN_SPEED * back / 1000);
+  }
+  return 0;
+}
+
+function loop() {
+  cancelAnimationFrame(raf);
+  const tick = now => {
+    if (state === 'spinning' && SPEED * (now - t0) / 1000 >= MAX) release(t0 + MAX / SPEED * 1000, true);
+    if (state === 'spinning') timer.textContent = ((now - t0) / 1000).toFixed(2);
+    const d = angleAt(now);
+    wand.setAttribute('transform', `rotate(${d.toFixed(2)})`);
+    if (state === 'ready') return; // a tap cancelled the spin
+    if (state === 'result' && now - stopAt > SHOW_MS) setLights('done');
+    if (state === 'result' && d === 0 && now - stopAt > SHOW_MS) {
+      state = 'ready';
+      setLights('ready');
+      star.classList.remove('in', 'bump');
+      return;
+    }
+    raf = requestAnimationFrame(tick);
+  };
+  raf = requestAnimationFrame(tick);
+}
+
+function press(t) {
+  if (state !== 'ready') return false;
+  state = 'spinning'; t0 = t;
+  setLights('spin');
+  loop();
+  return true;
+}
+
+function cancel() {
+  if (state !== 'spinning') return;
+  state = 'ready';
+  setLights('ready');
+  timer.textContent = '0.00';
+  wand.setAttribute('transform', 'rotate(0)');
+}
+
+function release(t, ranOut = false) {
+  if (state !== 'spinning') return;
+  stopDeg = Math.min(SPEED * (t - t0) / 1000 + COAST, MAX);
+  stopAt = t; state = 'result';
+  timer.textContent = ((t - t0) / 1000).toFixed(2);
+  setLights('check');
+  score(stopDeg, ranOut || stopDeg >= MAX);
+}
+
+function score(d, ranOut) {
+  const c = classify(d);
+  const ms = Math.round((d - centerOf(target)) / SPEED * 1000);
+  const through = !ranOut && c.hit; // on the machine, any cut-out the star fits through wins that prize
+  if (through && c.k === target) hits++;
+  tries++; errSum += Math.abs(ms);
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(() => star.classList.add(through ? 'in' : 'bump'), PUSH_MS);
+  const where = ranOut ? 'Held too long'
+    : through ? (c.k === target ? `Fits through ${c.k}` : `Fits through ${c.k}, not your ${target}`)
+    : Math.abs(c.off) <= 15 ? `Hit the edge of ${c.k}`
+    : c.off > 0 ? (c.k === 7 ? 'Hit the acrylic past 7' : `Hit the acrylic between ${c.k} and ${c.k + 1}`)
+    : (c.k === 1 ? 'Hit the acrylic before 1' : `Hit the acrylic between ${c.k - 1} and ${c.k}`);
+  const fmt = v => Math.abs(v) <= 5 ? 'dead centre' : `${Math.abs(v)} ms ${v > 0 ? 'late' : 'early'}`;
+  verdict.textContent = through ? 'WIN' : 'LOSE';
+  verdict.className = through ? 'win' : 'lose';
+  detail.innerHTML = through
+    ? `${where}<br><b>${fmt(Math.round(c.off / SPEED * 1000))}</b> · inside the ±${tolMs()} ms window`
+    : `${where}<br><b>${fmt(ms)}</b> for ${target} · needed within ±${tolMs()} ms`;
+  paintStats();
+}
+
+function paintStats() {
+  statsEl.textContent = tries ? `${hits}/${tries} · ${Math.round(errSum / tries)} ms` : '0 tries';
+  statsEl.title = tries ? `${hits} of ${tries} tries on target, ${Math.round(errSum / tries)} ms off on average` : '';
+}
+
+function setTarget(k) {
+  if (state === 'spinning') return;
+  target = k;
+  app.style.setProperty('--aim', `var(--n${k})`);
+  for (const el of numsEl.children) {
+    const on = +el.dataset.k === target;
+    el.classList.toggle('aim', on);
+    el.setAttribute('aria-pressed', on);
+  }
+  $('aimgate').setAttribute('d', 'M' + HOLE.map(p => f(rot(p, centerOf(k)))).join(' L'));
+  verdict.className = '';
+  verdict.innerHTML = `AIM <span class="k">${k}</span>`;
+  detail.textContent = `Hold anywhere. Let go when the star lines up with ${k}.`;
+  paintStats();
+}
+
+// Input: the whole screen is the button. Event timestamps, not frame ticks, so the result does not depend on the screen's frame rate.
+const stamp = e => Math.abs(e.timeStamp - performance.now()) < 1000 ? e.timeStamp : performance.now();
+let pid = null, downAt = 0, downNum = 0, keyHeld = false;
+
+app.addEventListener('pointerdown', e => {
+  if (e.button > 0 || pid !== null || e.target.closest('button')) return;
+  e.preventDefault();
+  pid = e.pointerId; downAt = stamp(e);
+  downNum = +(e.target.closest('.num')?.dataset.k || 0);
+  app.setPointerCapture?.(pid);
+  press(downAt);
+});
+const up = e => {
+  if (e.pointerId !== pid) return;
+  pid = null;
+  const t = stamp(e);
+  if (t - downAt < TAP_MS) { cancel(); if (downNum) setTarget(downNum); return; }
+  release(t);
+};
+app.addEventListener('pointerup', up);
+app.addEventListener('pointercancel', up);
+app.addEventListener('lostpointercapture', up);
+app.addEventListener('contextmenu', e => e.preventDefault());
+// iOS: stop long-press magnifier, double-tap zoom and scrolling while holding (buttons keep their taps).
+app.addEventListener('touchstart', e => { if (!e.target.closest('button')) e.preventDefault(); }, { passive: false });
+
+numsEl.addEventListener('keydown', e => {
+  const n = e.target.closest('.num');
+  if (n && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); setTarget(+n.dataset.k); }
+});
+addEventListener('keydown', e => {
+  if (/^Digit[1-7]$/.test(e.code)) { setTarget(+e.code.slice(5)); return; }
+  if (e.code !== 'Space' || e.repeat || e.target.closest?.('button, .num')) return;
+  e.preventDefault();
+  if (press(stamp(e))) keyHeld = true;
+});
+addEventListener('keyup', e => {
+  if (e.code !== 'Space' || !keyHeld) return;
+  keyHeld = false; release(stamp(e));
+});
+
+// Losing the page mid-hold counts as letting go.
+const bail = () => { pid = null; keyHeld = false; release(performance.now()); };
+addEventListener('blur', bail);
+document.addEventListener('visibilitychange', () => { if (document.hidden) bail(); });
+
+// Mode and colour choices are remembered on this device only.
+const store = (k, v) => { try { v === undefined ? (v = localStorage.getItem(k)) : localStorage.setItem(k, v); } catch {} return v; };
+const SKINS = [['classic', 'Classic'], ['night', 'Night'], ['mint', 'Mint'], ['candy', 'Candy']];
+let skin = Math.max(0, SKINS.findIndex(s => s[0] === store('sst-skin')));
+function paintSkin() {
+  document.documentElement.dataset.skin = SKINS[skin][0];
+  skinBtn.textContent = SKINS[skin][1];
+  skinBtn.setAttribute('aria-label', `Colours: ${SKINS[skin][1]}. Tap to change.`);
+}
+skinBtn.addEventListener('click', () => { skin = (skin + 1) % SKINS.length; paintSkin(); store('sst-skin', SKINS[skin][0]); });
+
+function paintMode() {
+  modeBtn.textContent = hard ? 'Hard' : 'Normal';
+  modeBtn.setAttribute('aria-pressed', hard);
+  modeBtn.setAttribute('aria-label', `${hard ? 'Hard' : 'Normal'} mode, window ±${tolMs()} ms. Tap to switch.`);
+}
+modeBtn.addEventListener('click', () => {
+  if (state === 'spinning') return;
+  hard = !hard; store('sst-mode', hard ? 'hard' : 'normal');
+  tries = hits = errSum = 0; // a different window makes old numbers meaningless
+  paintMode(); setTarget(target);
+});
+
+hard = store('sst-mode') === 'hard';
+paintSkin(); paintMode();
+window.claude?.hot?.snapshot?.(() => ({ target, tries, hits, errSum }));
+const start = (d = {}) => {
+  ({ target = 5, tries = 0, hits = 0, errSum = 0 } = d || {});
+  setTarget(target);
+};
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+</script>
+</html>
