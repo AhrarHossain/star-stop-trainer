@@ -50,7 +50,7 @@ body {
 main {
   box-sizing: border-box; height: 100%; max-width: 520px; margin: 0 auto;
   padding-top: max(8px, env(safe-area-inset-top, 0px)); padding-bottom: max(16px, env(safe-area-inset-bottom, 0px)); /* clears the notch when added to the home screen */
-  display: grid; grid-template-rows: auto 1fr auto; justify-items: center; align-items: center; gap: 6px;
+  display: grid; grid-template-rows: auto 1fr; justify-items: center; align-items: center; gap: 6px;
   touch-action: none; cursor: pointer;
 }
 main[data-state="spin"] { --glow: var(--g-spin); }
@@ -100,11 +100,6 @@ main[data-state="check"] .gate { animation: pulse .35s ease-in-out infinite alte
 @keyframes sink { to { transform: scale(.8); opacity: .75; } }
 @keyframes bump { 30% { transform: scale(1.1); } 60% { transform: scale(.97); } }
 
-.result { display: grid; justify-items: center; gap: 6px; width: 100%; min-height: 4.6em; align-content: start; }
-#aim { font: 400 2rem/1 var(--display); letter-spacing: .06em; color: var(--glow); transition: color .3s; }
-#aim .k { color: var(--aim); }
-#hint { margin: 0; max-width: 30ch; text-align: center; font-size: .92rem; line-height: 1.35; color: var(--muted); text-wrap: balance; }
-
 /* Result card */
 .sheet {
   position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; cursor: default;
@@ -134,16 +129,15 @@ main[data-state="check"] .gate { animation: pulse .35s ease-in-out infinite alte
 }
 @keyframes pop { from { transform: scale(.92); opacity: 0; } }
 
-/* Short landscape phones: dial left, aim right. */
+/* Short landscape phones: dial left, bar right. */
 @media (orientation: landscape) and (max-height: 540px) {
   main { max-width: 900px; grid-template-columns: 1fr minmax(220px, 320px); grid-template-rows: auto 1fr; column-gap: 24px; }
   .bar { grid-column: 2; grid-row: 1; }
   #dial { grid-column: 1; grid-row: 1 / 3; width: min(100%, 90vh); width: min(100%, 90dvh); }
-  .result { grid-column: 2; grid-row: 2; align-content: center; }
   .card { gap: 6px; padding-block: 14px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .gate, .tint, #aim { transition: none; }
+  .gate, .tint { transition: none; }
   main[data-state="check"] .gate, .num.aim .halo, #star.in, #star.bump, .card { animation: none; }
   .num.aim .halo { opacity: .3; }
 }
@@ -193,11 +187,6 @@ main[data-state="check"] .gate { animation: pulse .35s ease-in-out infinite alte
     </g>
     <circle class="hub" r="6.5"></circle>
   </svg>
-
-  <section class="result">
-    <div id="aim">AIM <span class="k">5</span></div>
-    <p id="hint">Hold anywhere. Let go when the star lines up. Tap a number to change your aim.</p>
-  </section>
 
   <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="verdict" hidden>
     <div class="card">
@@ -435,8 +424,6 @@ function setTarget(k) {
     el.setAttribute('aria-pressed', on);
   }
   $('aimgate').setAttribute('d', 'M' + HOLE.map(p => f(rot(p, centerOf(k)))).join(' L'));
-  $('aim').innerHTML = `AIM <span class="k">${k}</span>`;
-  $('hint').textContent = `Hold anywhere. Let go when the star lines up with ${k}.`;
 }
 
 // Input: the whole screen is the button. Event timestamps, not frame ticks, so the result does not depend on the screen's frame rate.
